@@ -1,0 +1,30 @@
+name: Refresh recalls.csv
+on:
+  schedule:
+    - cron: '40 11 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the file from the site
+        run: |
+          if curl -fsSL --max-time 120 -o new.csv https://homerecallalert.com/recalls.csv; then
+            if head -n 1 new.csv | grep -q '^announced_date,kind,title' && [ "$(wc -l < new.csv)" -gt 1000 ]; then
+              mv new.csv recalls.csv
+            else
+              echo "The file did not look right; keeping the current copy."; rm -f new.csv
+            fi
+          else
+            echo "The site did not serve the file; keeping the current copy."
+          fi
+      - name: Commit if it changed
+        run: |
+          git config user.name "Home Recall Alert"
+          git config user.email "admin@homerecallalert.com"
+          git add -A recalls.csv 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "Refresh recalls.csv ($(date -u +%Y-%m-%d))"
+          git push
